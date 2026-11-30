@@ -12,7 +12,12 @@
 curl -fsSL https://raw.githubusercontent.com/El549/modern-ios-agent-kit/main/run.sh | bash
 ```
 
-运行后按交互向导选择目标版本、语言、适用 Harness、架构偏好及 Git 追踪方式即可；每次执行均直接拉取最新规范，用完自动清理临时文件。
+### 执行后会做什么
+
+1. **在线拉取并清理**：从 GitHub 拉取最新规范至系统临时目录运行，结束后自动删除临时文件，不在本机安装任何常驻脚本。
+2. **交互式配置**：自动探测当前工程的 `IPHONEOS_DEPLOYMENT_TARGET`，引导确认目标平台、最低系统版本、规范语言、适用 Harness、架构与测试偏好、Xcode MCP 策略及 Git 追踪方式。
+3. **生成规范与 Skills**：在当前项目根目录写入 `AGENTS.md`（保留你已有的自定义备注）与 `.agents/skills/`；按所选 Harness 可选额外生成 `CLAUDE.md`、`.claude/skills/`、`.cursor/rules/modern-ios.mdc` 或单文件汇总 `.agents/ios-rules-bundled.md`，并按需现场导出本机 Xcode 官方 Agent Skills 合并进来。
+4. **安全处理 Git**：默认将生成文件写入当前仓库的 `.git/info/exclude`（仅本机忽略，不改 `.gitignore`、不脏 `git status`）；不修改任何业务源码。
 
 ---
 
