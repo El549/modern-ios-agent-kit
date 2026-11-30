@@ -9,7 +9,8 @@ description: >-
 
 本规范旨在彻底淘汰老旧的 GCD / 回调地狱写法，同时防止误把重计算留在 `@MainActor` 上造成主线程卡顿，确保代码在 Swift 6 严格并发检查下**零警告、零数据竞争**。
 
-完整代码示例见 [references/concurrency-patterns.md](./references/concurrency-patterns.md)。
+- 并发正反代码示例见 [references/concurrency-patterns.md](./references/concurrency-patterns.md)
+- Swift 6.2 Approachable Concurrency（`DefaultActorIsolation`、`@concurrent`、`nonisolated(nonsending)`、`sending`、`Mutex`、`Task.immediate`）与迁移排查见 [references/swift-6-2-approachable-concurrency.md](./references/swift-6-2-approachable-concurrency.md)
 
 ---
 

@@ -32,6 +32,8 @@ See [references/animation-patterns.md](./references/animation-patterns.md) for f
 | SF Symbols motion | `.symbolEffect(.bounce, value: trigger)` / `.contentTransition(.symbolEffect(.replace))` |
 | Shared-element morphing | `@Namespace` + `.matchedGeometryEffect(id:in:)` |
 | Card-to-detail navigation zoom (iOS 18+) | `.matchedTransitionSource(id:in:)` + `.navigationTransition(.zoom(sourceID:in:))` |
+| iOS 26 Liquid Glass morphing | `GlassEffectContainer` + `@Namespace` + `.glassEffectID(id, in:)` |
+| Interactive gesture velocity handoff | `.interactiveSpring` during drag + `withAnimation(.spring)` on release |
 | Insertion / removal | `.transition(...)` or custom `Transition` |
 | Genuine procedural / particle / shader rendering | `TimelineView(.animation)` + `Canvas` / Metal shader (**zero `@State` mutation**) |
 

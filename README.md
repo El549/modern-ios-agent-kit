@@ -48,11 +48,13 @@ curl -fsSL https://raw.githubusercontent.com/El549/modern-ios-agent-kit/main/run
 
 | Skill | 职责 |
 | :--- | :--- |
-| `xcode-modern-workflow` | Xcode MCP 工作流、同步目录、Build Settings Info 与 Swift Testing |
-| `swiftui-modern` | `@Observable` 状态所有权、现代 API 替换、防整树重绘与主线程保护 |
-| `swiftui-animations` | 声明式动画选型决策树与多阶段 / 关键帧动效范式 |
-| `swift-concurrency` | Swift 6 严格并发、Actor 重入安全与后台卸载规范 |
-| `ios-code-audit` | 代码审查与反模式自检清单 |
+| `xcode-modern-workflow` | Xcode 27 MCP 工作流、同步目录、Build Settings Info 与 Swift Testing |
+| `swiftui-modern` | `@Observable` 数据流、iOS 26 Liquid Glass、布局/导航避坑、无障碍与防重绘 |
+| `swiftui-animations` | 声明式动画选型决策树、多阶段 / 关键帧动效与玻璃形变过渡 |
+| `swift-concurrency` | Swift 6 / 6.2 Approachable Concurrency（`@concurrent`、`sending`、`Mutex`）与迁移 |
+| `swiftdata-modern` | `@Model`、`#Index` / `#Unique`、`@ModelActor` 后台入库与 Schema 版本迁移 |
+| `ios-diagnostics-and-debugging` | Xcode 27 MCP 诊断/设备交互、卡顿、内存泄漏与 Instruments 排查 |
+| `ios-code-audit` | 8 维度代码审查与反模式自检清单 |
 
 ---
 

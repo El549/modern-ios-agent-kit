@@ -12,6 +12,8 @@ Prevents imperative "force refresh" hacks, misused `@State` / legacy `Observable
 
 - State & data-flow examples: [references/state-and-dataflow.md](./references/state-and-dataflow.md)
 - Performance & main-thread protection: [references/performance-and-main-thread.md](./references/performance-and-main-thread.md)
+- Layout, navigation traps & iOS 26 Liquid Glass: [references/layout-navigation-and-ios26.md](./references/layout-navigation-and-ios26.md)
+- Accessibility, Dynamic Type & localization: [references/accessibility-and-localization.md](./references/accessibility-and-localization.md)
 
 ---
 

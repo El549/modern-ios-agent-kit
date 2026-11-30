@@ -10,7 +10,8 @@ description: >-
 
 Replaces legacy GCD/callback patterns with structured Swift Concurrency while keeping heavy work off `@MainActor` and ensuring zero Swift 6 data-race warnings.
 
-See [references/concurrency-patterns.md](./references/concurrency-patterns.md) for code examples.
+- Core concurrency patterns: [references/concurrency-patterns.md](./references/concurrency-patterns.md)
+- Swift 6.2 Approachable Concurrency (`DefaultActorIsolation`, `@concurrent`, `nonisolated(nonsending)`, `sending`, `Mutex`, `Task.immediate`) & migration guide: [references/swift-6-2-approachable-concurrency.md](./references/swift-6-2-approachable-concurrency.md)
 
 ---
 
