@@ -454,7 +454,7 @@ def export_xcode_official_skills(target_skills_dir: Path) -> list[str]:
             print(
                 c(
                     "⚠ Xcode 官方 Skills 导出超时（15s）。请确认 Xcode 27 已打开且允许外部 Agent 工具，"
-                    "之后可运行 ios-agent-init --update 补齐。",
+                    "之后可重新运行在线命令加 --update 补齐。",
                     "33",
                 )
             )
@@ -729,7 +729,13 @@ def main() -> int:
         print(f"  • Git 策略     : {mode_text}")
     else:
         print("  • Git 策略     : 当前目录非 Git 仓库（跳过 .git/info/exclude）")
-    print(c("\n提示: 以后更新规范只需在项目根目录运行 `ios-agent-init --update`。\n", "90"))
+    print(
+        c(
+            "\n提示: 以后更新规范，在项目根目录重新执行 GitHub 命令并追加 `--update` 即可按本次选项无痛刷新：\n"
+            "  curl -fsSL https://raw.githubusercontent.com/El549/modern-ios-agent-kit/main/run.sh | bash -s -- --update\n",
+            "90",
+        )
+    )
     return 0
 
 

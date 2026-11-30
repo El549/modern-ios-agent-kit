@@ -2,6 +2,8 @@
 
 面向现代 Apple / iOS 开发的 **跨 AI / 跨 Harness 工程规范与 Agent Skills 套件**（默认 **iOS 26+ / 中文**，同时完整支持 **English** 及 **iOS 17–27+**）。
 
+**零安装、不往本机装脚本**：每次运行直接从 GitHub 拉取最新版本到临时目录执行，用完自动清理，保证永远拿到最新规范。
+
 专门解决 AI 写 iOS 代码时频繁回退到老旧设计的 7 大通病：
 1. 盲目在终端跑老式 `xcodebuild`，而不用最新 **Xcode 27 MCP**（`BuildProject`、`RenderPreview`、`AddInfoPlist` 等）；
 2. 动辄新建独立 `Info.plist` 文件，破坏现代 `GENERATE_INFOPLIST_FILE = YES` + Build Settings；
@@ -15,59 +17,42 @@
 
 ## 核心特性
 
+- **零本机安装，永远最新**：直接通过一条 `curl | bash` 从 GitHub 运行，不在 `~/.local/bin` 或 `$HOME` 留任何常驻脚本，换任何新 Mac 都能秒用。
 - **一处真源，全 AI / Harness 通用**：兼容 **Antigravity、Codex、Claude Code、Cursor、OpenCode、DeepSeek 及任意轻量/网页 Harness**。
-- **不踩沙箱与 `.git` 边界坑**：通过一条命令同步进项目根目录（`AGENTS.md` + `.agents/skills/`），任何沙箱都能直接读取；非 iOS 项目零污染。
+- **不踩沙箱与 `.git` 边界坑**：同步进项目根目录（`AGENTS.md` + `.agents/skills/`），任何沙箱都能直接读取；非 iOS 项目零污染。
 - **交互式向导（默认 iOS 26+ / 中文）**：自动探测当前项目 `IPHONEOS_DEPLOYMENT_TARGET`，逐步选择语言、最低版本、适用 Harness、架构、MCP 策略与 Git 追踪方式。
 - **自动对接本机 Xcode 27 官方 Skills**：运行初始化时自动调用本机 `xcrun agent skills export` 现场导出 Apple 官方内置 Skills 并合并（零版权风险、自动追新 Xcode 版本）。
-- **零外部依赖**：仅依赖 macOS 原生 `bash` + `python3`，无需安装 Node 或 Homebrew。
+- **零外部依赖**：仅依赖 macOS 原生 `bash` + `curl` + `python3`，无需安装 Node 或 Homebrew。
 - **默认不污染 Git**：默认写入 `.git/info/exclude`（仅本机忽略，不改团队 `.gitignore`、不脏 `git status`）；也支持一键提交给团队共享。
 
 ---
 
-## 快速开始
+## 快速开始（1 条命令，无需本机安装）
 
-### 1. 新电脑首次安装（1 条命令）
-
-在任意新 Mac 上直接执行一行安装命令：
+在任意 iOS 项目（或包含 iOS 子项目的工程）根目录执行：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/El549/modern-ios-agent-kit/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/El549/modern-ios-agent-kit/main/run.sh | bash
 ```
 
-或在本地仓库直接安装：
-
-```bash
-./install.sh
-```
-
-### 2. 在任意 iOS 项目根目录运行（1 条命令）
-
-```bash
-cd /path/to/YourIOSProject
-ios-agent-init
-```
-
-按提示回车（或直接自定义每项配置）即可完成初始化。
+按终端向导提示回车（或逐项自定义）即可完成初始化。
 
 ---
 
-## 常用参数
+## 常用参数（直接通过 `bash -s --` 透传）
 
 ```bash
-# 交互式向导（首次初始化；已配置过的项目会询问沿用或重配）
-ios-agent-init
-
 # 一键使用全部默认配置（中文 + iOS 26+ + Antigravity/Codex/DeepSeek + 本地隐藏）
-ios-agent-init --yes
+curl -fsSL https://raw.githubusercontent.com/El549/modern-ios-agent-kit/main/run.sh | bash -s -- --yes
 
-# 拉取最新规范并按当前项目已保存的选项无痛刷新
-ios-agent-init --update
+# 按当前项目已保存的选项，从 GitHub 拉取最新规范无痛刷新
+curl -fsSL https://raw.githubusercontent.com/El549/modern-ios-agent-kit/main/run.sh | bash -s -- --update
 
 # 重新走一遍交互向导修改选项
-ios-agent-init --reconfigure
+curl -fsSL https://raw.githubusercontent.com/El549/modern-ios-agent-kit/main/run.sh | bash -s -- --reconfigure
 
 # 直接指定参数（示例：英文 + iOS 18+ + 全 Harness + 纳入 Git 追踪）
-ios-agent-init --yes --lang en --min-ios 18 --harnesses all --track
+curl -fsSL https://raw.githubusercontent.com/El549/modern-ios-agent-kit/main/run.sh | bash -s -- --yes --lang en --min-ios 18 --harnesses all --track
 ```
 
 ---
@@ -76,13 +61,14 @@ ios-agent-init --yes --lang en --min-ios 18 --harnesses all --track
 
 ```text
 modern-ios-agent-kit/
-├── install.sh                      # 新电脑一行安装脚本
+├── run.sh                          # GitHub 在线即用入口（零安装、临时目录执行后自动清理）
+├── CONTRIBUTING.md                 # 仓库分支与中文提交规范
 ├── bin/
-│   ├── ios-agent-init              # 命令行入口
+│   ├── ios-agent-init              # 本地调试入口（克隆仓库开发时使用）
 │   └── lib/init.py                 # 零依赖 Python 3 交互向导与同步引擎
 ├── templates/
-│   ├── zh/AGENTS.md.tmpl           # 中文硬红线与 Skill 路由模板
-│   └── en/AGENTS.md.tmpl           # 英文硬红线与 Skill 路由模板
+│   ├── zh/AGENTS.md.tmpl           # 中文硬红线、Git 规范与 Skill 路由模板
+│   └── en/AGENTS.md.tmpl           # 英文硬红线、Git 规范与 Skill 路由模板
 └── skills/
     ├── zh/                         # 中文深度 Skills（含 references/ 正反代码例）
     │   ├── xcode-modern-workflow/
