@@ -11,6 +11,8 @@ description: >-
 
 - 状态与数据流完整正反例见 [references/state-and-dataflow.md](./references/state-and-dataflow.md)
 - 性能、防整树重绘与防主线程阻塞清单见 [references/performance-and-main-thread.md](./references/performance-and-main-thread.md)
+- 布局、导航陷阱与 iOS 26 Liquid Glass 指南见 [references/layout-navigation-and-ios26.md](./references/layout-navigation-and-ios26.md)
+- VoiceOver 无障碍、Dynamic Type 与本地化规范见 [references/accessibility-and-localization.md](./references/accessibility-and-localization.md)
 
 ---
 

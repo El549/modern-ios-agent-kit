@@ -31,6 +31,8 @@ description: >-
 | SF Symbols 图标动效（弹跳、脉冲、替换、可变色） | `.symbolEffect(.bounce, value: trigger)` / `.contentTransition(.symbolEffect(.replace))` |
 | 元素在两个视图位置间的平滑共享变形 | `@Namespace` + `.matchedGeometryEffect(id:in:)` |
 | 列表卡片点开进入详情页的缩放转场（iOS 18+） | `.matchedTransitionSource(id:in:)` + `.navigationTransition(.zoom(sourceID:in:))` |
+| iOS 26 多个玻璃控件平滑融合形变 | `GlassEffectContainer` + `@Namespace` + `.glassEffectID(id, in:)` |
+| 手势拖拽结束后的弹性惯性衔接 | `.interactiveSpring` 跟随拖拽 + 松手时 `withAnimation(.spring)` 按速度落位 |
 | 视图插入/移除动效 | `.transition(.move(edge: .bottom).combined(with: .opacity))` 或自定义 `Transition` 协议 |
 | 真正连续的过程式图形/粒子/波形/Metal 着色器 | `TimelineView(.animation)` + `Canvas` / `.colorEffect`（**禁止在 TimelineView 里改 `@State`**） |
 
