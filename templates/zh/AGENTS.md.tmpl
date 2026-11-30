@@ -1,0 +1,57 @@
+<!-- modern-ios-agent-kit:start -->
+# 现代 Apple / iOS 开发规范（由 modern-ios-agent-kit 生成）
+
+> **生效范围**：仅当正在编写、修改、构建或审查本仓库中的 Apple / iOS / Swift 代码与 Xcode 工程时适用；非 Apple 子目录请忽略本段规则。
+> **目标配置**：平台 `{{PLATFORM_SUMMARY}}` ｜ 最低系统版本 `{{MIN_OS}}`
+
+---
+
+## 一、必须遵守的 7 条硬红线
+
+1. **Xcode 工具链策略**：{{MCP_RULE}}
+2. **禁止随意新建独立 `Info.plist`**：遵循 `GENERATE_INFOPLIST_FILE = YES`，优先使用 `AddInfoPlist` / `UpdateTargetBuildSetting`（`INFOPLIST_KEY_*`）配置权限与元数据；除非需要 Build Settings 无法表达的复杂嵌套字典，绝不关闭自动生成或手写完整 `Info.plist`。
+3. **禁止手工编辑 `project.pbxproj` 挂载文件引用**：现代工程使用 `PBXFileSystemSynchronizedRootGroup`（文件系统自动同步目录），新增/移动文件直接通过 Xcode MCP 或目录操作完成，绝不伪造 UUID 手改 `pbxproj`。
+4. **SwiftUI 现代响应式数据流**：全面使用 `@Observable`（Observation 框架），禁止新写 `ObservableObject` / `@StateObject` / `@ObservedObject` / `@Published` / `@EnvironmentObject`；派生状态用计算属性，严禁命令式强刷（`.id(UUID())`、`reloadTrigger`、`objectWillChange.send()`）。
+5. **标准声明式动画**：必须使用 `withAnimation`、`.animation(_:value:)`、`PhaseAnimator`、`KeyframeAnimator`、`.contentTransition`、`.symbolEffect`、`.navigationTransition(.zoom)` 等原生动画；**严禁用 `Timer` 或 `Task.sleep` 循环逐帧改 `@State` 手搓动画**。
+6. **严防主线程阻塞与无效重绘**：`View.body` 必须纯且轻量，禁止在 `body` 内做磁盘 I/O、JSON 编解码、`DateFormatter` 分配或大数组排序；高频变化属性拆进小 Subview 隔离重绘；异步任务使用 `.task(id:)` 替代 `.onAppear { Task { ... } }`。
+7. **Swift 6 现代并发**：默认使用 `async`/`await`、Structured Concurrency（`async let` / `withTaskGroup`）、`actor`、`@MainActor` 与 `Sendable`，禁止新代码使用 `DispatchQueue` / `DispatchGroup` / `DispatchSemaphore` / `OperationQueue` / 嵌套 completion 回调；重计算必须离开 `@MainActor`。
+
+---
+
+## 二、项目技术栈约束
+
+- **UI 模式**：{{UI_MODE_RULE}}
+- **架构约定**：{{ARCH_RULE}}
+- **测试框架**：{{TEST_RULE}}
+- **最低系统版本策略**：当前目标为 `{{MIN_OS}}`，可直接优先使用该版本及以下全部现代原生 API，禁止为了兼容远古版本回退到 `NavigationView`、`foregroundColor`、`cornerRadius`、`PreviewProvider` 等废弃写法。
+
+---
+
+## 三、Git 提交与分支规范
+
+- **提交信息语言与格式**：所有 Git 提交信息一律使用**中文**，遵循 **Conventional Commits** 规范：
+  - 格式：`<type>(<scope>): <中文简明描述>`（`<scope>` 可选，描述简洁直指改动意图，不加句号）
+  - 允许的 `<type>`：`feat`（新功能）、`fix`（修复缺陷）、`refactor`（重构）、`perf`（性能优化）、`style`（代码格式/样式）、`docs`（文档）、`test`（测试）、`chore`（工程构建/工具/依赖杂项）
+  - 示例：`feat(swiftui): 新增任务筛选列表与观察状态管理`、`fix(concurrency): 修复后台导入时的主线程阻塞问题`
+- **分支命名规范**：
+  - `main`：主干稳定分支，禁止直接强推（`git push --force`）或提交未验证的半成品；
+  - `feat/<简短主题>`：新功能开发分支（如 `feat/task-sync`）；
+  - `fix/<简短主题>`：问题修复分支（如 `fix/main-thread-hang`）；
+  - `refactor/<简短主题>` / `perf/<简短主题>` / `docs/<简短主题>` / `chore/<简短主题>`：对应重构、性能优化、文档与工程维护分支；
+  - 分支名统一使用**小写字母 + 短横线（kebab-case）**，单一分支聚焦单一目标，避免混杂无关改动。
+
+---
+
+## 四、深度规范路由（动手前按场景必读）
+
+详细正反代码示例、决策树与检查清单位于本仓库 `.agents/skills/`（相对路径可直接读取）：
+
+| 开发场景 | 必须先读取的 Skill |
+| :--- | :--- |
+| 构建、测试、预览、增删文件、改 Info / Entitlements | `.agents/skills/xcode-modern-workflow/SKILL.md` |
+| 编写/重构 SwiftUI 视图、状态管理、性能优化 | `.agents/skills/swiftui-modern/SKILL.md` |
+| 编写过渡、弹性交互、多阶段动效、图标/数字动画 | `.agents/skills/swiftui-animations/SKILL.md` |
+| 编写异步、网络、后台解码、Actor、线程安全代码 | `.agents/skills/swift-concurrency/SKILL.md` |
+| 代码审查、排查卡顿或提交前自检 | `.agents/skills/ios-code-audit/SKILL.md` |
+{{XCODE_OFFICIAL_SKILLS_NOTE}}
+<!-- modern-ios-agent-kit:end -->

@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Resolve real script directory even when invoked via symlink (e.g. ~/.local/bin/ios-agent-init)
+SOURCE="${BASH_SOURCE[0]}"
+while [ -L "$SOURCE" ]; do
+  DIR="$(cd -P "$(dirname "$SOURCE")" >/dev/null 2>&1 && pwd)"
+  SOURCE="$(readlink "$SOURCE")"
+  [[ "$SOURCE" != /* ]] && SOURCE="$DIR/$SOURCE"
+done
+BIN_DIR="$(cd -P "$(dirname "$SOURCE")" >/dev/null 2>&1 && pwd)"
+KIT_ROOT="$(cd "$BIN_DIR/.." && pwd)"
+
+if ! command -v python3 >/dev/null 2>&1; then
+  echo "Error: python3 is required to run ios-agent-init." >&2
+  exit 1
+fi
+
+exec python3 "$BIN_DIR/lib/init.py" --kit-root "$KIT_ROOT" "$@"
