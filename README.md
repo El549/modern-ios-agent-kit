@@ -1,97 +1,56 @@
 # Modern iOS Agent Kit
 
-面向现代 Apple / iOS 开发的 **跨 AI / 跨 Harness 工程规范与 Agent Skills 套件**（默认 **iOS 26+ / 中文**，同时完整支持 **English** 及 **iOS 17–27+**）。
-
-**零安装、不往本机装脚本**：每次运行直接从 GitHub 拉取最新版本到临时目录执行，用完自动清理，保证永远拿到最新规范。
-
-专门解决 AI 写 iOS 代码时频繁回退到老旧设计的 7 大通病：
-1. 盲目在终端跑老式 `xcodebuild`，而不用最新 **Xcode 27 MCP**（`BuildProject`、`RenderPreview`、`AddInfoPlist` 等）；
-2. 动辄新建独立 `Info.plist` 文件，破坏现代 `GENERATE_INFOPLIST_FILE = YES` + Build Settings；
-3. 手工编辑 `project.pbxproj` 挂文件引用，破坏 Xcode 16+ `PBXFileSystemSynchronizedRootGroup` 自动同步目录；
-4. SwiftUI 仍写老式 `ObservableObject` / `@StateObject` / `@Published`，甚至用 `.id(UUID())` 等命令式黑魔法强刷界面；
-5. 用 `Timer` / `Task.sleep` 循环逐帧改 `@State` 手搓动画，而不用原生声明式动画（`withAnimation` / `PhaseAnimator` / `KeyframeAnimator` / `.symbolEffect`）；
-6. 在 `View.body` 内做重计算、大数组排序、格式化器分配，或高频状态污染根视图导致主线程卡顿与无效重绘；
-7. 仍写老式 GCD（`DispatchQueue` / `DispatchGroup` / 回调嵌套），不用 Swift 6 结构化并发、Actor 与 `@MainActor` 隔离纪律。
+> 面向现代 Apple / iOS 开发的跨 AI Agent 工程规范与 Skills 套件，默认 **iOS 26+ · 中文**（同时支持 English 与 iOS 17–27+）。
 
 ---
 
-## 核心特性
+## 快速开始
 
-- **零本机安装，永远最新**：直接通过一条 `curl | bash` 从 GitHub 运行，不在 `~/.local/bin` 或 `$HOME` 留任何常驻脚本，换任何新 Mac 都能秒用。
-- **一处真源，全 AI / Harness 通用**：兼容 **Antigravity、Codex、Claude Code、Cursor、OpenCode、DeepSeek 及任意轻量/网页 Harness**。
-- **不踩沙箱与 `.git` 边界坑**：同步进项目根目录（`AGENTS.md` + `.agents/skills/`），任何沙箱都能直接读取；非 iOS 项目零污染。
-- **交互式向导（默认 iOS 26+ / 中文）**：自动探测当前项目 `IPHONEOS_DEPLOYMENT_TARGET`，逐步选择语言、最低版本、适用 Harness、架构、MCP 策略与 Git 追踪方式。
-- **自动对接本机 Xcode 27 官方 Skills**：运行初始化时自动调用本机 `xcrun agent skills export` 现场导出 Apple 官方内置 Skills 并合并（零版权风险、自动追新 Xcode 版本）。
-- **零外部依赖**：仅依赖 macOS 原生 `bash` + `curl` + `python3`，无需安装 Node 或 Homebrew。
-- **默认不污染 Git**：默认写入 `.git/info/exclude`（仅本机忽略，不改团队 `.gitignore`、不脏 `git status`）；也支持一键提交给团队共享。
-
----
-
-## 快速开始（1 条命令，无需本机安装）
-
-在任意 iOS 项目（或包含 iOS 子项目的工程）根目录执行：
+在 iOS 项目（或包含 iOS 子项目的工程）根目录执行：
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/El549/modern-ios-agent-kit/main/run.sh | bash
 ```
 
-按终端向导提示回车（或逐项自定义）即可完成初始化。
+运行后按交互向导选择目标版本、语言、适用 Harness、架构偏好及 Git 追踪方式即可；每次执行均直接拉取最新规范，用完自动清理临时文件。
 
 ---
 
-## 常用参数（直接通过 `bash -s --` 透传）
+## 核心解决的问题
 
-```bash
-# 一键使用全部默认配置（中文 + iOS 26+ + Antigravity/Codex/DeepSeek + 本地隐藏）
-curl -fsSL https://raw.githubusercontent.com/El549/modern-ios-agent-kit/main/run.sh | bash -s -- --yes
-
-# 按当前项目已保存的选项，从 GitHub 拉取最新规范无痛刷新
-curl -fsSL https://raw.githubusercontent.com/El549/modern-ios-agent-kit/main/run.sh | bash -s -- --update
-
-# 重新走一遍交互向导修改选项
-curl -fsSL https://raw.githubusercontent.com/El549/modern-ios-agent-kit/main/run.sh | bash -s -- --reconfigure
-
-# 直接指定参数（示例：英文 + iOS 18+ + 全 Harness + 纳入 Git 追踪）
-curl -fsSL https://raw.githubusercontent.com/El549/modern-ios-agent-kit/main/run.sh | bash -s -- --yes --lang en --min-ios 18 --harnesses all --track
-```
+| 领域 | 规范约束 |
+| :--- | :--- |
+| **Xcode 工具链** | 优先使用 Xcode 27 MCP（`BuildProject`、`RenderPreview`、`AddInfoPlist` 等），无 MCP 环境安全降级 |
+| **Info 与工程结构** | 遵循 `GENERATE_INFOPLIST_FILE = YES` 与 `PBXFileSystemSynchronizedRootGroup`，禁止新建多余 `Info.plist` 或手改 `project.pbxproj` |
+| **SwiftUI 数据流** | 全面使用 `@Observable` 与计算派生状态，禁止 `ObservableObject` 及 `.id(UUID())` 等命令式强刷 |
+| **声明式动画** | 使用 `withAnimation`、`PhaseAnimator`、`KeyframeAnimator` 等原生动画，禁止 `Timer` / 循环逐帧改状态 |
+| **主线程与性能** | 保持 `View.body` 纯净轻量，细粒度拆分 Subview 隔离重绘，异步任务绑定 `.task(id:)` |
+| **Swift 6 并发** | 使用结构化并发、`actor`、`@MainActor` 与 `Sendable`，淘汰 GCD / 回调嵌套并将重计算移出主线程 |
+| **Git 协作** | 统一中文 Conventional Commits 与 `kebab-case` 分支命名规范 |
 
 ---
 
-## 目录结构
+## 兼容性与特性
 
-```text
-modern-ios-agent-kit/
-├── run.sh                          # GitHub 在线即用入口（零安装、临时目录执行后自动清理）
-├── CONTRIBUTING.md                 # 仓库分支与中文提交规范
-├── bin/
-│   ├── ios-agent-init              # 本地调试入口（克隆仓库开发时使用）
-│   └── lib/init.py                 # 零依赖 Python 3 交互向导与同步引擎
-├── templates/
-│   ├── zh/AGENTS.md.tmpl           # 中文硬红线、Git 规范与 Skill 路由模板
-│   └── en/AGENTS.md.tmpl           # 英文硬红线、Git 规范与 Skill 路由模板
-└── skills/
-    ├── zh/                         # 中文深度 Skills（含 references/ 正反代码例）
-    │   ├── xcode-modern-workflow/
-    │   ├── swiftui-modern/
-    │   ├── swiftui-animations/
-    │   ├── swift-concurrency/
-    │   └── ios-code-audit/
-    └── en/                         # 英文深度 Skills
-        ├── xcode-modern-workflow/
-        ├── swiftui-modern/
-        ├── swiftui-animations/
-        ├── swift-concurrency/
-        └── ios-code-audit/
-```
+- **多 Harness 通用**：支持 Antigravity、Codex、Claude Code、Cursor、OpenCode、DeepSeek 及轻量/网页 Harness
+- **原生 Xcode Skills 对齐**：自动检测并现场导出本机 Xcode 内置官方 Agent Skills 合并至 `.agents/skills/`
+- **Git 友好**：默认写入 `.git/info/exclude` 仅本机生效，也可按需纳入仓库共享
+- **零外部依赖**：仅需系统自带 `bash`、`curl` 与 `python3`
 
 ---
 
-## 贡献与 Git 规范
+## 内置 Skills
 
-本仓库采用**全中文 Conventional Commits** 提交规范（`<type>(<scope>): <中文简明描述>`）与 `kebab-case` 分支命名规范（`feat/`、`fix/`、`refactor/`、`perf/`、`docs/`、`chore/`），详见 [CONTRIBUTING.md](./CONTRIBUTING.md)。
+| Skill | 职责 |
+| :--- | :--- |
+| `xcode-modern-workflow` | Xcode MCP 工作流、同步目录、Build Settings Info 与 Swift Testing |
+| `swiftui-modern` | `@Observable` 状态所有权、现代 API 替换、防整树重绘与主线程保护 |
+| `swiftui-animations` | 声明式动画选型决策树与多阶段 / 关键帧动效范式 |
+| `swift-concurrency` | Swift 6 严格并发、Actor 重入安全与后台卸载规范 |
+| `ios-code-audit` | 代码审查与反模式自检清单 |
 
 ---
 
-## License
+## 贡献与许可
 
-MIT
+提交与分支规范见 [CONTRIBUTING.md](./CONTRIBUTING.md) · 开源许可：[MIT](./LICENSE)
