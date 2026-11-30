@@ -7,12 +7,21 @@ import argparse
 import json
 import os
 import re
+import select
 import shutil
 import subprocess
 import sys
 import tempfile
+import unicodedata
 from pathlib import Path
 from typing import Any
+
+try:
+    import termios
+    import tty
+except ImportError:  # Non-POSIX fallback
+    termios = None  # type: ignore[assignment]
+    tty = None  # type: ignore[assignment]
 
 START_MARKER = "<!-- modern-ios-agent-kit:start -->"
 END_MARKER = "<!-- modern-ios-agent-kit:end -->"
@@ -112,11 +121,245 @@ def find_git_dir(project_dir: Path) -> Path | None:
         cur = cur.parent
 
 
+def can_use_tui() -> bool:
+    return (
+        termios is not None
+        and tty is not None
+        and sys.stdin.isatty()
+        and sys.stdout.isatty()
+    )
+
+
+def display_width(text: str) -> int:
+    width = 0
+    for ch in text:
+        if unicodedata.combining(ch):
+            continue
+        width += 2 if unicodedata.east_asian_width(ch) in {"W", "F"} else 1
+    return width
+
+
+def truncate_display(text: str, max_width: int) -> str:
+    if max_width <= 3 or display_width(text) <= max_width:
+        return text
+    out: list[str] = []
+    used = 0
+    limit = max_width - 1
+    for ch in text:
+        w = 0 if unicodedata.combining(ch) else (2 if unicodedata.east_asian_width(ch) in {"W", "F"} else 1)
+        if used + w > limit:
+            break
+        out.append(ch)
+        used += w
+    return "".join(out) + "…"
+
+
+def read_key(fd: int) -> str:
+    """Read a single logical keypress in raw/cbreak terminal mode."""
+    b = os.read(fd, 1)
+    if not b:
+        return "CANCEL"
+    if b in {b"\x03", b"\x04"}:  # Ctrl+C / Ctrl+D
+        return "CANCEL"
+    if b in {b"\r", b"\n"}:
+        return "ENTER"
+    if b == b" ":
+        return "SPACE"
+    if b in {b"k", b"K"}:
+        return "UP"
+    if b in {b"j", b"J"}:
+        return "DOWN"
+    if b in {b"a", b"A"}:
+        return "TOGGLE_ALL"
+    if b in {b"q", b"Q"}:
+        return "CANCEL"
+    if b == b"\x1b":
+        # Check whether an ANSI arrow sequence follows within 30ms
+        rlist, _, _ = select.select([fd], [], [], 0.03)
+        if not rlist:
+            return "CANCEL"
+        b2 = os.read(fd, 1)
+        if b2 in {b"[", b"O"}:
+            rlist2, _, _ = select.select([fd], [], [], 0.03)
+            if rlist2:
+                b3 = os.read(fd, 1)
+                if b3 == b"A":
+                    return "UP"
+                if b3 == b"B":
+                    return "DOWN"
+                if b3 == b"C":
+                    return "DOWN"
+                if b3 == b"D":
+                    return "UP"
+        return "OTHER"
+    return "OTHER"
+
+
+def enter_menu_mode(fd: int) -> None:
+    """Disable echo, canonical buffering, and ISIG while preserving output newline handling."""
+    attrs = termios.tcgetattr(fd)  # type: ignore[union-attr]
+    attrs[3] &= ~(termios.ECHO | termios.ICANON | termios.ISIG)  # type: ignore[union-attr]
+    attrs[6][termios.VMIN] = 1  # type: ignore[union-attr]
+    attrs[6][termios.VTIME] = 0  # type: ignore[union-attr]
+    termios.tcsetattr(fd, termios.TCSADRAIN, attrs)  # type: ignore[union-attr]
+
+
+def _tui_select(
+    title: str,
+    options: list[tuple[str, str]],
+    default_index: int,
+) -> str:
+    fd = sys.stdin.fileno()
+    old_attrs = termios.tcgetattr(fd)  # type: ignore[union-attr]
+    idx = max(0, min(default_index - 1, len(options) - 1))
+    rendered_lines = 0
+
+    def render() -> None:
+        nonlocal rendered_lines
+        cols = shutil.get_terminal_size((80, 24)).columns
+        if rendered_lines > 0:
+            sys.stdout.write(f"\033[{rendered_lines}A\r\033[J")
+        lines: list[str] = []
+        header = truncate_display(f"◆ {title}  (↑/↓ 选择 · Enter 确认)", cols - 1)
+        lines.append(c(header, "1;36"))
+        for i, (_, label) in enumerate(options):
+            suffix = " (默认)" if i == default_index - 1 else ""
+            raw_text = truncate_display(f"  ❯ {label}{suffix}", cols - 1)
+            if i == idx:
+                lines.append(c(raw_text, "1;32"))
+            else:
+                plain = truncate_display(f"    {label}{suffix}", cols - 1)
+                lines.append(c(plain, "90") if suffix else plain)
+        sys.stdout.write("\n".join(lines) + "\n")
+        sys.stdout.flush()
+        rendered_lines = len(lines)
+
+    sys.stdout.write("\033[?25l")
+    sys.stdout.flush()
+    try:
+        enter_menu_mode(fd)
+        render()
+        while True:
+            key = read_key(fd)
+            if key == "UP":
+                idx = (idx - 1) % len(options)
+                render()
+            elif key == "DOWN":
+                idx = (idx + 1) % len(options)
+                render()
+            elif key == "ENTER":
+                chosen_key, chosen_label = options[idx]
+                cols = shutil.get_terminal_size((80, 24)).columns
+                sys.stdout.write(f"\033[{rendered_lines}A\r\033[J")
+                avail = max(10, cols - 1 - display_width(f"✔ {title} "))
+                label_short = truncate_display(chosen_label, avail)
+                sys.stdout.write(c("✔ ", "1;32") + c(f"{title} ", "1") + c(label_short, "36") + "\n")
+                sys.stdout.flush()
+                return chosen_key
+            elif key == "CANCEL":
+                sys.stdout.write(f"\033[{rendered_lines}A\r\033[J")
+                sys.stdout.flush()
+                raise KeyboardInterrupt
+    finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, old_attrs)  # type: ignore[union-attr]
+        sys.stdout.write("\033[?25h")
+        sys.stdout.flush()
+
+
+def _tui_multi_select(
+    title: str,
+    options: list[tuple[str, str]],
+    default_indices: list[int],
+    locked_keys: set[str] | None = None,
+) -> list[str]:
+    fd = sys.stdin.fileno()
+    old_attrs = termios.tcgetattr(fd)  # type: ignore[union-attr]
+    locked = locked_keys or set()
+    selected = {options[i - 1][0] for i in default_indices if 1 <= i <= len(options)} | locked
+    idx = 0
+    rendered_lines = 0
+
+    def render() -> None:
+        nonlocal rendered_lines
+        cols = shutil.get_terminal_size((80, 24)).columns
+        if rendered_lines > 0:
+            sys.stdout.write(f"\033[{rendered_lines}A\r\033[J")
+        lines: list[str] = []
+        header = truncate_display(
+            f"◆ {title}  (↑/↓ 移动 · Space 勾选 · a 全选 · Enter 确认)",
+            cols - 1,
+        )
+        lines.append(c(header, "1;36"))
+        for i, (key, label) in enumerate(options):
+            is_sel = key in selected
+            pointer = "❯" if i == idx else " "
+            box = "◉" if is_sel else "◯"
+            tag = " [必选]" if key in locked else ""
+            row = truncate_display(f"  {pointer} {box} {label}{tag}", cols - 1)
+            if i == idx:
+                lines.append(c(row, "1;32" if is_sel else "1;33"))
+            elif is_sel:
+                lines.append(c(row, "32"))
+            else:
+                lines.append(c(row, "90"))
+        sys.stdout.write("\n".join(lines) + "\n")
+        sys.stdout.flush()
+        rendered_lines = len(lines)
+
+    sys.stdout.write("\033[?25l")
+    sys.stdout.flush()
+    try:
+        enter_menu_mode(fd)
+        render()
+        while True:
+            key = read_key(fd)
+            if key == "UP":
+                idx = (idx - 1) % len(options)
+                render()
+            elif key == "DOWN":
+                idx = (idx + 1) % len(options)
+                render()
+            elif key == "SPACE":
+                opt_key = options[idx][0]
+                if opt_key not in locked:
+                    if opt_key in selected:
+                        selected.remove(opt_key)
+                    else:
+                        selected.add(opt_key)
+                render()
+            elif key == "TOGGLE_ALL":
+                all_keys = {k for k, _ in options}
+                if selected == all_keys:
+                    selected = set(locked)
+                else:
+                    selected = all_keys
+                render()
+            elif key == "ENTER":
+                result = [k for k, _ in options if k in selected]
+                labels = [lbl.split("（", 1)[0].split(" (", 1)[0] for k, lbl in options if k in selected]
+                cols = shutil.get_terminal_size((80, 24)).columns
+                sys.stdout.write(f"\033[{rendered_lines}A\r\033[J")
+                joined = truncate_display(", ".join(labels), max(10, cols - display_width(f"✔ {title} ") - 2))
+                sys.stdout.write(c("✔ ", "1;32") + c(f"{title} ", "1") + c(joined, "36") + "\n")
+                sys.stdout.flush()
+                return result
+            elif key == "CANCEL":
+                sys.stdout.write(f"\033[{rendered_lines}A\r\033[J")
+                sys.stdout.flush()
+                raise KeyboardInterrupt
+    finally:
+        termios.tcsetattr(fd, termios.TCSADRAIN, old_attrs)  # type: ignore[union-attr]
+        sys.stdout.write("\033[?25h")
+        sys.stdout.flush()
+
+
 def prompt_choice(
     title: str,
     options: list[tuple[str, str]],
     default_index: int,
 ) -> str:
+    if can_use_tui():
+        return _tui_select(title, options, default_index)
     print()
     print(c(title, "1;36"))
     for idx, (_, label) in enumerate(options, start=1):
@@ -137,7 +380,10 @@ def prompt_multi_choice(
     title: str,
     options: list[tuple[str, str]],
     default_indices: list[int],
+    locked_keys: set[str] | None = None,
 ) -> list[str]:
+    if can_use_tui():
+        return _tui_multi_select(title, options, default_indices, locked_keys=locked_keys)
     print()
     print(c(title, "1;36"))
     for idx, (_, label) in enumerate(options, start=1):
@@ -155,27 +401,28 @@ def prompt_multi_choice(
         else:
             parts = [p.strip() for p in raw.replace("，", ",").split(",") if p.strip()]
             if not parts or not all(p.isdigit() and 1 <= int(p) <= len(options) for p in parts):
-                print(c(f"格式无效，请输入如 1,2,4 或 all。", "31"))
+                print(c("格式无效，请输入如 1,2,4 或 all。", "31"))
                 continue
             chosen = sorted(set(int(p) for p in parts))
         result = [options[i - 1][0] for i in chosen]
-        if "standard" not in result:
-            result.insert(0, "standard")
+        for lk in locked_keys or set():
+            if lk not in result:
+                result.insert(0, lk)
         return result
 
 
-def prompt_yes_no(title: str, default: bool = True) -> bool:
-    print()
-    hint = "Y/n" if default else "y/N"
-    while True:
-        raw = input(c(f"{title} [{hint}]: ", "1;36")).strip().lower()
-        if not raw:
-            return default
-        if raw in {"y", "yes", "是"}:
-            return True
-        if raw in {"n", "no", "否"}:
-            return False
-        print(c("请输入 y 或 n。", "31"))
+def prompt_yes_no(
+    title: str,
+    default: bool = True,
+    yes_label: str = "是",
+    no_label: str = "否",
+) -> bool:
+    choice = prompt_choice(
+        title,
+        [("yes", yes_label), ("no", no_label)],
+        1 if default else 2,
+    )
+    return choice == "yes"
 
 
 def has_xcode_agent_export() -> bool:
@@ -205,33 +452,33 @@ def run_interactive_wizard(
 
     detected_ios = detect_deployment_target(project_dir)
     print(c("\n=== Modern iOS Agent Kit 初始化向导 ===", "1;35"))
-    print(f"目标目录: {project_dir}")
+    print(c(f"目标目录: {project_dir}", "90"))
     if detected_ios:
-        print(c(f"已探测到当前工程最低部署版本: iOS {detected_ios}", "32"))
+        print(c(f"已探测到工程最低部署版本: iOS {detected_ios}", "32"))
+    print()
 
     # 1. Language (default: zh)
     lang_opts = [("zh", "中文"), ("en", "English")]
     lang_def = 1 if base.get("lang", "zh") == "zh" else 2
-    lang = prompt_choice("1. 选择规范正文语言 (Guideline Language):", lang_opts, lang_def)
+    lang = prompt_choice("1. 规范正文语言:", lang_opts, lang_def)
 
     # 2. Platform & Minimum OS (default: iOS 26+)
     plat_opts = [
         ("ios", "仅 iOS"),
-        ("multiplatform", "Apple 全平台 (iOS + macOS / iPadOS / visionOS)"),
+        ("multiplatform", "Apple 全平台 (iOS / macOS / iPadOS / visionOS)"),
     ]
     plat_def = 1 if base.get("platform", "ios") == "ios" else 2
     platform = prompt_choice("2. 目标平台:", plat_opts, plat_def)
 
     os_opts = [
         ("26", "iOS 26+ (Liquid Glass / 最新原生体验)"),
-        ("27", "iOS 27+ (最新前沿 SDK)"),
-        ("18", "iOS 18+ (Swift 6 / Xcode 16+ 同步目录 / @Entry / Zoom Transition)"),
+        ("27", "iOS 27+ (前沿 SDK)"),
+        ("18", "iOS 18+ (Swift 6 / Xcode 16+ 同步目录 / @Entry)"),
         ("17", "iOS 17+ (@Observable / PhaseAnimator / SwiftData)"),
     ]
     if detected_ios and detected_ios.split(".")[0] not in {"17", "18", "26", "27"}:
         os_opts.append((detected_ios, f"iOS {detected_ios}+ (来自工程探测)"))
 
-    # Always default to iOS 26+ unless existing saved config explicitly chose another
     target_default_key = base.get("min_ios", "26")
     os_def = next(
         (i for i, (k, _) in enumerate(os_opts, start=1) if k == target_default_key),
@@ -241,26 +488,31 @@ def run_interactive_wizard(
 
     # 3. Harnesses
     harness_opts = [
-        ("standard", "Antigravity / Codex / OpenCode (生成 AGENTS.md + .agents/skills/)"),
-        ("claude", "Claude Code (额外生成 CLAUDE.md + .claude/skills/)"),
-        ("cursor", "Cursor (额外生成 .cursor/rules/modern-ios.mdc)"),
-        ("bundled", "DeepSeek / 轻量或网页 Harness (额外生成单文件 .agents/ios-rules-bundled.md)"),
+        ("standard", "Antigravity / Codex / OpenCode (AGENTS.md + .agents/skills/)"),
+        ("claude", "Claude Code (CLAUDE.md + .claude/skills/)"),
+        ("cursor", "Cursor (.cursor/rules/modern-ios.mdc)"),
+        ("bundled", "DeepSeek / 轻量或网页 Harness (单文件汇总)"),
     ]
     saved_harnesses = set(base.get("harnesses", ["standard", "bundled"]))
     h_def = [i for i, (k, _) in enumerate(harness_opts, start=1) if k in saved_harnesses] or [1, 4]
-    harnesses = prompt_multi_choice("4. 该目录会使用哪些 AI / Harness:", harness_opts, h_def)
+    harnesses = prompt_multi_choice(
+        "4. 适用 AI / Harness:",
+        harness_opts,
+        h_def,
+        locked_keys={"standard"},
+    )
 
     # 4. Stack preferences
     ui_opts = [
-        ("swiftui", "纯 SwiftUI（禁止新写 UIKit，除非系统无对应能力用 Representable 封装）"),
-        ("hybrid", "SwiftUI + UIKit 渐进迁移（允许维护已有 UIKit，新页面优先 SwiftUI）"),
+        ("swiftui", "纯 SwiftUI（禁止新写 UIKit，特殊能力用 Representable）"),
+        ("hybrid", "SwiftUI + UIKit 渐进迁移（新页面优先 SwiftUI）"),
     ]
     ui_def = 1 if base.get("ui_mode", "swiftui") == "swiftui" else 2
     ui_mode = prompt_choice("5. UI 框架范围:", ui_opts, ui_def)
 
     arch_opts = [
-        ("none", "不强行限定架构（只锁底层响应式、动画、并发与工程红线）"),
-        ("mv", "SwiftUI 原生 MV（@Observable Service + 轻 View，避免冗余 ViewModel）"),
+        ("none", "不强行限定架构（只锁响应式、动画、并发与工程红线）"),
+        ("mv", "SwiftUI 原生 MV（@Observable Service + 轻 View）"),
         ("mvvm", "MVVM（@MainActor @Observable ViewModel 分层）"),
     ]
     arch_def = next(
@@ -278,26 +530,28 @@ def run_interactive_wizard(
 
     # 5. Xcode MCP + Official Xcode skills
     mcp_opts = [
-        ("adaptive", "能力自适应（有 Xcode MCP 必用 MCP；无 MCP 的工具安全降级，但仍严禁手改 pbxproj / 乱建 Info.plist）"),
-        ("strict", "严格强制 Xcode MCP（构建、测试、预览、改配置一律只准走 MCP）"),
+        ("adaptive", "能力自适应（有 MCP 必用，无 MCP 降级但仍守红线）"),
+        ("strict", "严格强制 Xcode MCP（构建/测试/预览/配置全走 MCP）"),
     ]
     mcp_def = 1 if base.get("mcp_mode", "adaptive") == "adaptive" else 2
-    mcp_mode = prompt_choice("8. Xcode MCP 工具策略:", mcp_opts, mcp_def)
+    mcp_mode = prompt_choice("8. Xcode MCP 策略:", mcp_opts, mcp_def)
 
     xcode_export_available = has_xcode_agent_export()
     if xcode_export_available:
         export_xcode_skills = prompt_yes_no(
-            "9. 检测到本机 Xcode 支持官方 Agent Skills，是否现场导出并合并进 .agents/skills/？",
+            "9. 导出本机 Xcode 官方 Agent Skills:",
             default=bool(base.get("export_xcode_skills", True)),
+            yes_label="是（现场导出合并进 .agents/skills/）",
+            no_label="否（仅同步开源规范 Skills）",
         )
     else:
-        print(c("\n(提示: 未检测到 xcrun agent skills export，将仅同步开源规范 Skills)", "90"))
+        print(c("• 9. 未检测到 xcrun agent skills export，自动跳过官方导出", "90"))
         export_xcode_skills = False
 
     # 6. Git tracking
     git_opts = [
-        ("local", "仅本机生效（写入 .git/info/exclude，不改 .gitignore，不污染 git status）"),
-        ("track", "纳入 Git 追踪（提交进仓库，方便团队或换机共享）"),
+        ("local", "仅本机生效（写入 .git/info/exclude，不脏 git status）"),
+        ("track", "纳入 Git 追踪（提交进仓库与团队共享）"),
     ]
     git_def = 1 if base.get("git_mode", "local") == "local" else 2
     git_mode = prompt_choice("10. Git 追踪方式:", git_opts, git_def)
@@ -610,8 +864,13 @@ def main() -> int:
         if saved_config:
             cfg.update(saved_config)
     elif saved_config and not args.reconfigure and sys.stdin.isatty():
-        print(c("\n检测到当前目录已配置过 modern-ios-agent-kit。", "36"))
-        reuse = prompt_yes_no("是否沿用上次配置直接刷新（选 n 重新配置）？", default=True)
+        print(c("\n检测到当前目录已配置过 modern-ios-agent-kit。\n", "36"))
+        reuse = prompt_yes_no(
+            "配置模式:",
+            default=True,
+            yes_label="沿用上次配置直接刷新",
+            no_label="重新走一遍向导修改选项",
+        )
         cfg = dict(DEFAULT_CONFIG, **saved_config) if reuse else run_interactive_wizard(project_dir, saved_config)
     elif sys.stdin.isatty():
         cfg = run_interactive_wizard(project_dir, saved_config)
@@ -740,4 +999,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except KeyboardInterrupt:
+        print(c("\n已取消，未修改任何文件。", "33"))
+        raise SystemExit(130)
